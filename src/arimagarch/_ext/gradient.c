@@ -98,8 +98,7 @@ void compute_gradient(
 
         for (int i = 0; i < q; i++)
         {
-            // Derivative of epsilon w.r.t. alpha_i
-            d_eps[t * n_params + 2 + n + m + i] = 0;
+            // Derivative of epsilon w.r.t. alpha_i = 0
             
             // Derivative of sigma^2 w.r.t. alpha_i
             d_sig2[t * n_params + 2 + n + m + i] = epsilon[t - i - 1] * epsilon[t - i - 1];
@@ -111,8 +110,7 @@ void compute_gradient(
 
         for (int i = 0; i < p; i++)
         {
-            // Derivative of epsilon w.r.t. beta_i
-            d_eps[t * n_params + 2 + n + m + q + i] = 0;
+            // Derivative of epsilon w.r.t. beta_i = 0
             
             // Derivative of sigma^2 w.r.t. beta_i
             d_sig2[t * n_params + 2 + n + m + q + i] = sigma2[t - i - 1];
