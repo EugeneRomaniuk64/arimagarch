@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, overload
 
 if TYPE_CHECKING:
     from arimagarch.model import ARMAGARCH 
@@ -11,12 +11,41 @@ from statsmodels.iolib.table import SimpleTable
 from statsmodels.iolib.summary import Summary, fmt_2cols, fmt_params
 from functools import cached_property
 from numpy.typing import NDArray
+from scipy.stats._distn_infrastructure import rv_continuous_frozen
 
 from arimagarch._forecasting import *
 
 
 def format_float(number: float) -> str:
-    return f"{number:.3f}"
+    return f"{number:.4f}"
+
+class PredictionResults:
+    def __init__(
+        self,
+        mean: NDArray,
+        variance: NDArray | None = None,
+        sims: NDArray | None = None,
+        dist: rv_continuous_frozen = scipy.stats.norm()
+    ):
+        self.predicted_mean = mean
+        self._sims = sims
+        
+        if sims is not None:
+            self.var_pred_mean = sims.var(axis=0)
+        else:
+            self.var_pred_mean = variance
+            self._dist = dist
+        
+    def conf_int(self, alpha: float = 0.05) -> NDArray:
+        if self._sims is not None:
+            lower = np.percentile(self._sims, 100 * (alpha / 2), axis=0)
+            upper = np.percentile(self._sims, 100 * (1 - alpha / 2), axis=0)
+        else: 
+            z = self._dist.ppf(1 - alpha / 2)
+            lower = self.predicted_mean - z * np.sqrt(self.var_pred_mean)
+            upper = self.predicted_mean + z * np.sqrt(self.var_pred_mean)
+            
+        return np.column_stack([lower, upper])
 
 class ModelResults:
     def __init__(self, model: ARMAGARCH, cov_matrix: NDArray):
@@ -134,7 +163,55 @@ class ModelResults:
         
         return smry
     
-    def get_forecast(self, steps: int):
+    @overload
+    def forecast(
+        self, steps: int, method: Literal['simulation'] = 'simulation', n_sims: int = 5000
+    ) -> NDArray: ...
+    
+    @overload
+    def forecast(
+        self, steps: int, method: Literal['analytic']
+    ) -> NDArray: ...
+
+    def forecast(self, steps: int, method: str = 'simulation', n_sims: int | None = 5000) -> NDArray:
+        n, m, p, q = self.order 
+                
+        mu = self.params[0]
+        omega = self.params[1]
+        phis = self.params[2 : 2 + n]
+        thetas = self.params[2 + n : 2 + n + m]
+        alphas = self.params[2 + n + m : 2 + n + m + q]
+        betas = self.params[2 + n + m + q :]
+        
+        if method == 'simulation':
+            sims = simulate_forecast(
+                mu, phis, thetas,
+                omega, alphas, betas,
+                self.model.data, self.model._epsilon, self.model._sigma2,
+                steps, n_sims, self.model._dist_obj
+            )
+            
+            return sims.mean(axis=0)
+            
+        elif method == 'analytic':
+            return forecast_mean(mu, phis, thetas, self.model.data, self.model._epsilon, steps)
+        
+        else:
+            raise ValueError("Unknown method")
+    
+    @overload
+    def get_forecast(
+        self, steps: int, method: Literal['simulation'] = 'simulation', n_sims: int = 5000
+    ) -> PredictionResults: ...
+    
+    @overload
+    def get_forecast(
+        self, steps: int, method: Literal['analytic']
+    ) -> PredictionResults: ...
+    
+    def get_forecast(
+        self, steps: int, method: str = 'simulation', n_sims: int | None = 5000
+    ) -> PredictionResults:
         n, m, p, q = self.order 
         
         mu = self.params[0]
@@ -144,20 +221,28 @@ class ModelResults:
         alphas = self.params[2 + n + m : 2 + n + m + q]
         betas = self.params[2 + n + m + q :]
         
-        mean = forecast_mean(mu, phis, thetas, self.model.data, self.model._epsilon, steps)
-        variance = forecast_variance(mu, phis, thetas, omega, alphas, betas, self.model._epsilon, self.model._sigma2, steps)
+        if method == 'simulation':
+            sims = simulate_forecast(
+                mu, phis, thetas,
+                omega, alphas, betas,
+                self.model.data, self.model._epsilon, self.model._sigma2,
+                steps, n_sims, self.model._dist_obj
+            )
+            
+            mean = sims.mean(axis=0)
+            
+                        
+            return PredictionResults(mean, sims=sims, dist=self.model._dist_obj)
+            
+        elif method == 'analytic':    
+            mean = forecast_mean(mu, phis, thetas, self.model.data, self.model._epsilon, steps)
+            variance = forecast_variance(phis, thetas, omega, alphas, betas, self.model._epsilon, self.model._sigma2, steps)
+ 
+            return PredictionResults(mean, variance, dist=self.model._dist_obj)
         
-        return PredictionResults(mean, variance)
+        else:
+            raise ValueError("Unknown method")
     
-class PredictionResults:
-    def __init__(self, mean: NDArray, variance: NDArray):
-        self.predicted_mean = mean
-        self.se_mean = variance
-        
-    def conf_int(self, alpha: float=0.05):
-        z = scipy.stats.norm.ppf(1 - alpha / 2)
-        return np.column_stack([
-            self.predicted_mean - z * self.se_mean,
-            self.predicted_mean + z * self.se_mean
-        ])
+    
+
     

@@ -12,11 +12,17 @@ from arimagarch.results import ModelResults
 
 
 class ARMAGARCH:
-    def __init__(self, data, order: tuple[int]):
+    def __init__(self, data, order: tuple[int], dist: Literal['normal'] = 'normal'):
         self.data = data
         self.order = order
         self.n_params = sum(order) + 2 # add 2 for mu and omega
         self.data_len = len(data)
+        
+        if dist == 'normal':
+            self.dist = dist
+            self._dist_obj = scipy.stats.norm()
+        else:
+            raise ValueError("Unknown distribution")
         
         self._data_mean = np.mean(data)
         self._data_var = np.var(data)
