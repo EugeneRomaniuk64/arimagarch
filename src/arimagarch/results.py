@@ -51,18 +51,16 @@ class ModelResults:
     def __init__(self, model: ARMAGARCH, cov_matrix: NDArray):
         self.model = model
         self._cov = cov_matrix
+        
+        # Snapshot the fitted state so that refitting the model doesn't change this object
+        self.params = model.params_est.copy()
+        self.log_likelihood = model._log_likelihood
+        self._epsilon = model._epsilon.copy()
+        self._sigma2 = model._sigma2.copy()
     
     @cached_property
     def order(self):
         return self.model.order
-    
-    @cached_property
-    def params(self):
-        return self.model.params_est
-    
-    @cached_property
-    def log_likelihood(self) -> float:
-        return self.model._log_likelihood
     
     @cached_property
     def std_errors(self) -> NDArray:
@@ -103,6 +101,14 @@ class ModelResults:
         return names
     
     def summary(self, alpha = 0.05) -> Summary:
+        """Generates a text summary of the model fit results
+
+        Args:
+            alpha (float, optional): Desired significance level for the confidence intervals. Defaults to 0.05.
+
+        Returns:
+            Summary: _description_
+        """
         top_left = [
             ("Dep. Variable:", self.model._dep_var_name),
             ("Model:", f"ARMA-GARCH{self.model.order}"), #TODO: Replace with self.model.name
@@ -174,6 +180,19 @@ class ModelResults:
     ) -> NDArray: ...
 
     def forecast(self, steps: int, method: str = 'simulation', n_sims: int | None = 5000) -> NDArray:
+        """Generates an out of sample forecast using the fitted parameters
+
+        Args:
+            steps (int): length of the forecast
+            method (str, optional): choose either "analytic" or "simulation" method. Simulation method takes heteroskedasticity into account. Defaults to 'simulation'.
+            n_sims (int | None, optional): number of Monte Carlo simulations, in case you chose the simulation method. Defaults to 5000.
+
+        Raises:
+            ValueError: Unknown method
+
+        Returns:
+            NDArray: array with the forecasted values
+        """
         n, m, p, q = self.order 
                 
         mu = self.params[0]
@@ -187,14 +206,14 @@ class ModelResults:
             sims = simulate_forecast(
                 mu, phis, thetas,
                 omega, alphas, betas,
-                self.model.data, self.model._epsilon, self.model._sigma2,
+                self.model.data, self._epsilon, self._sigma2,
                 steps, n_sims, self.model._dist_obj
             )
             
             return sims.mean(axis=0)
             
         elif method == 'analytic':
-            return forecast_mean(mu, phis, thetas, self.model.data, self.model._epsilon, steps)
+            return forecast_mean(mu, phis, thetas, self.model.data, self._epsilon, steps)
         
         else:
             raise ValueError("Unknown method")
@@ -212,6 +231,19 @@ class ModelResults:
     def get_forecast(
         self, steps: int, method: str = 'simulation', n_sims: int | None = 5000
     ) -> PredictionResults:
+        """Generates an out of sample forecast using the fitted parameters. Includes additional values such as variance and confidence intervals.
+
+        Args:
+            steps (int): length of the forecast
+            method (str, optional): choose either "analytic" or "simulation" method. Simulation method takes heteroskedasticity into account. Defaults to 'simulation'.
+            n_sims (int | None, optional): number of Monte Carlo simulations, in case you chose the simulation method. Defaults to 5000. Defaults to 5000.
+
+        Raises:
+            ValueError: Unknown method
+
+        Returns:
+            PredictionResults: an object containing the predicted mean, its variance and confidence interval generator
+        """
         n, m, p, q = self.order 
         
         mu = self.params[0]
@@ -225,7 +257,7 @@ class ModelResults:
             sims = simulate_forecast(
                 mu, phis, thetas,
                 omega, alphas, betas,
-                self.model.data, self.model._epsilon, self.model._sigma2,
+                self.model.data, self._epsilon, self._sigma2,
                 steps, n_sims, self.model._dist_obj
             )
             
@@ -235,8 +267,8 @@ class ModelResults:
             return PredictionResults(mean, sims=sims, dist=self.model._dist_obj)
             
         elif method == 'analytic':    
-            mean = forecast_mean(mu, phis, thetas, self.model.data, self.model._epsilon, steps)
-            variance = forecast_variance(phis, thetas, omega, alphas, betas, self.model._epsilon, self.model._sigma2, steps)
+            mean = forecast_mean(mu, phis, thetas, self.model.data, self._epsilon, steps)
+            variance = forecast_variance(phis, thetas, omega, alphas, betas, self._epsilon, self._sigma2, steps)
  
             return PredictionResults(mean, variance, dist=self.model._dist_obj)
         

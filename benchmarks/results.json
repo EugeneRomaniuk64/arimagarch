@@ -1,0 +1,217 @@
+{
+ "timing": {
+  "kernel_us": [
+   {
+    "T": 1000,
+    "exact": 8.8,
+    "fast_log": 7.5,
+    "with_gradient": 26.3,
+    "arch": 20.3,
+    "python": 2119
+   },
+   {
+    "T": 5000,
+    "exact": 34.0,
+    "fast_log": 28.4,
+    "with_gradient": 111.7,
+    "arch": 58.0,
+    "python": 9484
+   },
+   {
+    "T": 20000,
+    "exact": 135.7,
+    "fast_log": 112.8,
+    "with_gradient": 445.8,
+    "arch": 210.9,
+    "python": 37077
+   }
+  ],
+  "ar1_garch11_ms": [
+   {
+    "T": 500,
+    "series": 40,
+    "dropped": 0,
+    "ours_estimate": 1.61,
+    "arch_estimate": 6.98,
+    "ours_with_se": 1.84,
+    "arch_with_se": 8.43
+   },
+   {
+    "T": 1000,
+    "series": 40,
+    "dropped": 0,
+    "ours_estimate": 1.91,
+    "arch_estimate": 7.95,
+    "ours_with_se": 2.22,
+    "arch_with_se": 9.85
+   },
+   {
+    "T": 5000,
+    "series": 30,
+    "dropped": 0,
+    "ours_estimate": 5.23,
+    "arch_estimate": 16.4,
+    "ours_with_se": 6.66,
+    "arch_with_se": 20.93
+   },
+   {
+    "T": 20000,
+    "series": 15,
+    "dropped": 0,
+    "ours_estimate": 16.39,
+    "arch_estimate": 42.41,
+    "ours_with_se": 21.15,
+    "arch_with_se": 55.47
+   }
+  ],
+  "arma11_garch11_ms": [
+   {
+    "T": 1000,
+    "series": 20,
+    "dropped": 0,
+    "ours_estimate": 2.73,
+    "ours_with_se": 3.2,
+    "two_step": 49.88
+   },
+   {
+    "T": 5000,
+    "series": 10,
+    "dropped": 0,
+    "ours_estimate": 8.38,
+    "ours_with_se": 10.58,
+    "two_step": 186.27
+   }
+  ],
+  "simulated_forecast_ms": [
+   {
+    "horizon": 5,
+    "paths": 5000,
+    "ours": 0.94,
+    "arch": 1.48
+   }
+  ]
+ },
+ "accuracy": {
+  "vs_arch_T5000": {
+   "series": 299,
+   "median_abs_param_diff": [
+    6.7e-05,
+    0.000189,
+    4.6e-05,
+    0.000296,
+    0.001034
+   ],
+   "max_abs_param_diff": [
+    0.00035,
+    0.00515,
+    0.00043,
+    0.0054,
+    0.02569
+   ],
+   "loglik_gain_min_median": [
+    8e-06,
+    0.000474
+   ]
+  },
+  "joint_vs_two_step_T1000": {
+   "series": 300,
+   "failed": 0,
+   "params": [
+    "mu",
+    "omega",
+    "phi",
+    "theta",
+    "alpha",
+    "beta"
+   ],
+   "rmse_joint": [
+    0.0301,
+    0.0533,
+    0.0426,
+    0.0451,
+    0.0305,
+    0.1268
+   ],
+   "rmse_two_step": [
+    0.0315,
+    0.029,
+    0.0469,
+    0.0497,
+    0.03,
+    0.0792
+   ]
+  },
+  "joint_vs_two_step_T5000": {
+   "series": 298,
+   "failed": 2,
+   "params": [
+    "mu",
+    "omega",
+    "phi",
+    "theta",
+    "alpha",
+    "beta"
+   ],
+   "rmse_joint": [
+    0.0131,
+    0.0104,
+    0.0198,
+    0.0208,
+    0.0134,
+    0.0296
+   ],
+   "rmse_two_step": [
+    0.0136,
+    0.0102,
+    0.0204,
+    0.0226,
+    0.0134,
+    0.0291
+   ]
+  }
+ },
+ "convergence": [
+  {
+   "model": "AR(1)-GARCH(1,1)",
+   "T": 500,
+   "samples": 1000,
+   "failed_fast_log": 125,
+   "failed_exact_log": 0
+  },
+  {
+   "model": "AR(1)-GARCH(1,1)",
+   "T": 1000,
+   "samples": 1000,
+   "failed_fast_log": 128,
+   "failed_exact_log": 1
+  },
+  {
+   "model": "AR(1)-GARCH(1,1)",
+   "T": 2000,
+   "samples": 1000,
+   "failed_fast_log": 112,
+   "failed_exact_log": 1
+  },
+  {
+   "model": "ARMA(1,1)-GARCH(1,1)",
+   "T": 500,
+   "samples": 1000,
+   "failed_fast_log": 103,
+   "failed_exact_log": 6
+  },
+  {
+   "model": "ARMA(1,1)-GARCH(1,1)",
+   "T": 1000,
+   "samples": 1000,
+   "failed_fast_log": 97,
+   "failed_exact_log": 7
+  },
+  {
+   "model": "ARMA(1,1)-GARCH(1,1)",
+   "T": 2000,
+   "samples": 1000,
+   "failed_fast_log": 131,
+   "failed_exact_log": 11
+  }
+ ]
+}

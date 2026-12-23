@@ -12,7 +12,7 @@ from arimagarch.results import ModelResults
 
 
 class ARMAGARCH:
-    def __init__(self, data, order: tuple[int], dist: Literal['normal'] = 'normal'):
+    def __init__(self, data: NDArray, order: tuple[int], dist: Literal['normal'] = 'normal'):
         self.data = data
         self.order = order
         self.n_params = sum(order) + 2 # add 2 for mu and omega
@@ -66,12 +66,13 @@ class ARMAGARCH:
         params = np.asarray(params, dtype=np.float64)
         
         
-        # Reset the buffers
+        # Reset the buffers before
         self._epsilon[:] = 0
         np.copyto(self._sigma2, self._sigma2_init)
         self._d_eps[:] = 0
         self._d_sig2[:] = 0
         
+        # Calling the log_likelihood method from C
         ll = _arimagarch.log_likelihood(
             self._data_pad,
             self._data_pad_len,
@@ -84,8 +85,9 @@ class ARMAGARCH:
         )
         
         if grad_method == 'analytic':
-            self._grad[:] = 0
+            self._grad[:] = 0 
             
+            # Safety mechanism
             if -ll >= 1e15:
                 return np.float64(-ll), -self._grad.copy()
             
@@ -110,6 +112,9 @@ class ARMAGARCH:
         
     def _get_cov(self, use_analytic_grad: bool) -> NDArray:
         """Computes the covariance matrix for the log likehood function
+        
+        Args:
+            use_analytic_grad (bool): true for analytical gradient computation, false for numerical
 
         Raises:
             ValueError: Variance cannon be negative
@@ -122,12 +127,22 @@ class ARMAGARCH:
             return ll
         
         def grad_fixed(params):
-            _, g = self._get_loglikelihood(params, optimized=False, grad_method='analytic')
+            _, g = self._get_loglikelihood(params, optimized=False, grad_method='analytic') # Only retunrs the analytic gradient
             return g
         
         try:
             if use_analytic_grad:
-                H = nd.Jacobian(grad_fixed)(self.params_est)
+                # Hessian = Jacobian of the analytic gradient. The gradient is exact, so a
+                # single central difference per parameter is accurate enough.
+                x = np.asarray(self.params_est, dtype=np.float64)
+                h = np.cbrt(np.finfo(np.float64).eps) * np.maximum(np.abs(x), 1e-3)
+                h[1] = np.cbrt(np.finfo(np.float64).eps) * x[1] # omega can be tiny and must stay positive
+                H = np.empty((len(x), len(x)))
+                for i in range(len(x)):
+                    step = np.zeros(len(x))
+                    step[i] = h[i]
+                    H[i] = (grad_fixed(x + step) - grad_fixed(x - step)) / (2 * h[i])
+                H = (H + H.T) / 2
             else:
                 H = nd.Hessian(ll_fixed)(self.params_est)
                 
@@ -142,13 +157,20 @@ class ARMAGARCH:
             return np.full((len(self.params_est), len(self.params_est)), np.nan)
 
     
-    def fit(self, optimized: bool = True, grad_method: Literal['analytic', 'numerical'] = 'analytic') -> ModelResults:
+    def fit(
+        self, 
+        optimized: bool = False, 
+        grad_method: Literal['analytic', 'numerical'] = 'analytic', 
+        bounds: None | list[tuple[float | None]] = None,
+        init_params: None | list[float] = None
+    ) -> ModelResults:
         """Fits an ARMA(n,m)-GARCH(p,q) model
         
         Args:
-            optimized (bool, optional): true to use fast log algorith (has a larger error). Defaults to True.
+            optimized (bool, optional): true to use fast log algorith (has a larger error). Its approximation error can make the optimizer's line search fail. Defaults to False.
             grad_method (Literal[analytic, numerical], optional): method of gradient computation for optimization. Defaults to 'analytic'.
-
+            bounds (None | list[tuple[float | None]], optional): use to set custom bounds, must be a list of tuples for each parameter, specifying lower and upper bounds respectively. The order of parameters is mu, omega, phis, thetas, alphas and betas. See documentation for default values.
+            init_params (None | list[list[float]], optional): use to set custom intitial parameter values for optimization, must be a list of floats. The order of parameters is mu, omega, phis, thetas, alphas and betas. See documentation for default values.
         Returns:
             ModelResults: object containing the results of the fit
         """
@@ -157,25 +179,31 @@ class ARMAGARCH:
         
         n, m, p, q = self.order
         
-        bnds = (
-            [(None, None)] +
-            [(1e-6, None)] +
-            [(None, None)] * n +
-            [(None, None)] * m +
-            [(1e-6, 0.999)] * q +
-            [(1e-6, 0.999)] * p
-        )
+        if bounds is None:
+            bnds = (
+                [(None, None)] +
+                [(1e-6, None)] +
+                [(None, None)] * n +
+                [(None, None)] * m +
+                [(1e-6, 0.999)] * q +
+                [(1e-6, 0.999)] * p
+            )
             
+        else:
+            bnds = bounds
 
-        x0 = np.concatenate([
-            [self._data_mean],
-            [self._data_var * 0.1],
-            np.zeros(n),
-            np.zeros(m),
-            np.full(q, 0.05),
-            np.full(p, 0.5)
-        ])
-        
+        if init_params is None:
+            x0 = np.concatenate([
+                [self._data_mean],
+                [self._data_var * 0.1],
+                np.zeros(n),
+                np.zeros(m),
+                np.full(q, 0.05),
+                np.full(p, 0.5)
+            ])
+            
+        else:
+            x0 = init_params
         
 
         res = scipy.optimize.minimize(
@@ -194,19 +222,21 @@ class ARMAGARCH:
      
         
         if not res.success:
-            print("Optimization failed")
+            print(res.message)
+            raise RuntimeError("Optimization failed to converge")
+            
    
         
         self.params_est = res.x
         self._log_likelihood = -res.fun
 
-        cov = self._get_cov(use_analytic_grad)
+        cov = self._get_cov(use_analytic_grad=True) # Differencing the likelihood twice is too noisy
+        
+        # The covariance step evaluates the model at perturbed parameters. Re-evaluate at the
+        # optimum so that the residuals and variances used for forecasting match params_est.
+        self._log_likelihood = -self._get_loglikelihood(self.params_est, optimized=False, grad_method='numerical')
         
         self.time = dt.now()
         
         return ModelResults(self, cov)
-    
-    
-
-
-            
+               

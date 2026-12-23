@@ -20,7 +20,7 @@ print(res.summary())
 # forecast = res.get_forecast(steps=5, n_sims=5000)
 
 # print(forecast.predicted_mean)
-# print(forecast.var_pred_mean)
+# print(forecast.var_pred_mean)p
 # print(forecast.conf_int())
 
 forecast = res.get_forecast(steps=5, method='analytic')
